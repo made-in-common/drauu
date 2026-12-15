@@ -101,7 +101,7 @@ export declare class DrawModel extends BaseModel<SVGPathElement> {
   points: Point[];
   private count;
   private arrowId;
-  onStart(_: Point): SVGPathElement;
+  onStart(_: Point): SVGPathElement | SVGGElement;
   onMove(_: Point): boolean;
   onEnd(): boolean;
   static line(_: Point, _: Point): {
@@ -130,7 +130,7 @@ export declare class EraserModel extends BaseModel<SVGRectElement> {
   onUnselected(): void;
   onStart(_: Point): undefined;
   onMove(_: Point): boolean;
-  onEnd(): Operation;
+  onEnd(): Operation | undefined;
   private collectPathFragments;
   private addGeometryFragments;
   private checkAndEraseElement;

@@ -1,4 +1,4 @@
-import type { DrauuModel } from './models'
+import type { DrauuModel, EraserModel } from './models'
 import type { Brush, DrawingMode, EventsMap, Operation, Options } from './types'
 import { createNanoEvents } from 'nanoevents'
 import { createModels } from './models'
@@ -40,6 +40,8 @@ export class Drauu {
   }
 
   set mode(v: DrawingMode) {
+    this.cancel()
+
     const unselected = this._models[this.mode]
     unselected.onUnselected()
 
@@ -103,10 +105,13 @@ export class Drauu {
       listenWindow.removeEventListener('touchmove', touchMove)
     })
 
+    this.model.onSelected(this.el)
     this._emitter.emit('mounted')
   }
 
   unmount(): void {
+    this.cancel()
+    this.model.onUnselected()
     this._disposables.forEach(fn => fn())
     this._disposables.length = 0
     this._elements.length = 0
@@ -123,6 +128,7 @@ export class Drauu {
     if (!this.canUndo() || this.drawing)
       return false
     this._opStack[--this._opIndex].undo()
+    this.model.onSelected(this.el)
     this._emitter.emit('changed')
     return true
   }
@@ -131,6 +137,7 @@ export class Drauu {
     if (!this.canRedo() || this.drawing)
       return false
     this._opStack[this._opIndex++].redo()
+    this.model.onSelected(this.el)
     this._emitter.emit('changed')
     return true
   }
@@ -159,8 +166,7 @@ export class Drauu {
       return
     event.stopPropagation()
     event.preventDefault()
-    if (this._currentNode)
-      this.cancel()
+    this.cancel()
     this.drawing = true
     this._originalPointerId = event.pointerId
     this._emitter.emit('start')
@@ -209,7 +215,7 @@ export class Drauu {
 
   private acceptsInput(event: PointerEvent): boolean {
     return (!this.options.acceptsInputTypes || (this.options.acceptsInputTypes as readonly string[]).includes(event.pointerType))
-      && !(this._originalPointerId && this._originalPointerId !== event.pointerId)
+      && !(this._originalPointerId !== null && this._originalPointerId !== event.pointerId)
   }
 
   private eventKeyboard(event: KeyboardEvent): void {
@@ -218,7 +224,7 @@ export class Drauu {
     this.shiftPressed = event.shiftKey
     this.altPressed = event.altKey
     // redraw
-    if (this.model.point && this.model.onMove(this.model.point))
+    if (this.drawing && this.model.point && this.model.onMove(this.model.point))
       this._emitter.emit('changed')
   }
 
@@ -233,20 +239,36 @@ export class Drauu {
   }
 
   clear(): void {
+    this.cancel()
     this._opStack.length = 0
     this._opIndex = 0
     this._elements = []
-    this.cancel()
-    this.el!.innerHTML = ''
+    if (this.el)
+      this.el.innerHTML = ''
+    this.model.onSelected(this.el)
     this._emitter.emit('changed')
   }
 
   cancel(): void {
+    let canceled = false
     if (this._currentNode) {
-      this.el!.removeChild(this._currentNode)
+      this._currentNode.remove()
       this._currentNode = undefined
-      this._emitter.emit('canceled')
+      canceled = true
     }
+    this.model.el = null
+    if (this.mode === 'eraseLine' && this.drawing) {
+      const op = (this.model as EraserModel).onEnd()
+      if (op) {
+        op.undo()
+        this.model.onSelected(this.el)
+        canceled = true
+      }
+    }
+    this.drawing = false
+    this._originalPointerId = null
+    if (canceled)
+      this._emitter.emit('canceled')
   }
 
   dump(): string {
@@ -255,7 +277,16 @@ export class Drauu {
 
   load(svg: string): void {
     this.clear()
-    this.el!.innerHTML = svg
+    if (!this.el)
+      return
+    this.el.innerHTML = svg
+    this._elements = Array.from(this.el.children, (child, index) => {
+      const node = child as SVGElement
+      node.dataset.drauu_index = index.toString()
+      return node
+    })
+    this.model.onSelected(this.el)
+    this._emitter.emit('changed')
   }
 
   /**

@@ -27,15 +27,20 @@ export class EraserModel extends BaseModel<SVGRectElement> {
   private _erased: SVGElement[] = []
 
   onSelected(el: SVGSVGElement | null): void {
+    this.pathFragments = []
     if (el)
       this.collectPathFragments(el.children)
   }
 
   onUnselected(): void {
     this.pathFragments = []
+    this.svgPointPrevious = undefined
+    this.svgPointCurrent = undefined
+    this._erased = []
   }
 
   override onStart(point: Point): undefined {
+    this._erased = []
     this.svgPointPrevious = this.svgElement!.createSVGPoint()
     this.svgPointPrevious.x = point.x
     this.svgPointPrevious.y = point.y
@@ -43,6 +48,8 @@ export class EraserModel extends BaseModel<SVGRectElement> {
   }
 
   override onMove(point: Point): boolean {
+    if (!this.svgPointPrevious)
+      return false
     this.svgPointCurrent = this.svgElement!.createSVGPoint()
     this.svgPointCurrent.x = point.x
     this.svgPointCurrent.y = point.y
@@ -51,11 +58,13 @@ export class EraserModel extends BaseModel<SVGRectElement> {
     return erased
   }
 
-  override onEnd(): Operation {
+  override onEnd(): Operation | undefined {
     this.svgPointPrevious = undefined
     this.svgPointCurrent = undefined
     const erased = this._erased
     this._erased = []
+    if (!erased.length)
+      return undefined
     return {
       undo: () => erased.forEach(v => this.drauu._restoreNode(v)),
       redo: () => erased.forEach(v => this.drauu._removeNode(v)),
@@ -65,51 +74,62 @@ export class EraserModel extends BaseModel<SVGRectElement> {
   private collectPathFragments(children: HTMLCollection, element?: SVGElement): void {
     for (let i = 0; i < children.length; i++) {
       const ele = children[i]
+      if (ele.tagName.toLowerCase() === 'defs')
+        continue
       if (isSVGGeometryElement(ele))
         this.addGeometryFragments(ele, element || ele)
       else if (ele.children.length)
-        this.collectPathFragments(ele.children, ele as SVGElement)
+        this.collectPathFragments(ele.children, element || ele as SVGElement)
     }
   }
 
   private addGeometryFragments(geometry: SVGGeometryElement, element: SVGElement): void {
-    const pathLength = geometry.getTotalLength()
-    for (let j = 0; j < this.pathSubFactor; j++) {
-      const pos1 = geometry.getPointAtLength(pathLength * j / this.pathSubFactor)
-      const pos2 = geometry.getPointAtLength(pathLength * (j + 1) / this.pathSubFactor)
-      this.pathFragments.push({
-        x1: pos1.x,
-        x2: pos2.x,
-        y1: pos1.y,
-        y2: pos2.y,
-        segment: j,
-        element,
-      })
+    try {
+      const pathLength = geometry.getTotalLength()
+      if (!pathLength)
+        return
+      for (let j = 0; j < this.pathSubFactor; j++) {
+        const pos1 = geometry.getPointAtLength(pathLength * j / this.pathSubFactor)
+        const pos2 = geometry.getPointAtLength(pathLength * (j + 1) / this.pathSubFactor)
+        this.pathFragments.push({
+          x1: pos1.x,
+          x2: pos2.x,
+          y1: pos1.y,
+          y2: pos2.y,
+          segment: j,
+          element,
+        })
+      }
+    }
+    catch {
+      // Ignore non-rendered or detached SVG elements
     }
   }
 
   private checkAndEraseElement(): boolean {
-    if (this.pathFragments.length) {
-      for (let i = 0; i < this.pathFragments.length; i++) {
-        const segment = this.pathFragments[i]
-        if (this.svgPointPrevious && this.svgPointCurrent) {
-          const line: LineSegment = {
-            x1: this.svgPointPrevious.x,
-            x2: this.svgPointCurrent.x,
-            y1: this.svgPointPrevious.y,
-            y2: this.svgPointCurrent.y,
-          }
-          if (this.lineLineIntersect(segment, line)) {
-            this.drauu._removeNode(segment.element)
-            this._erased.push(segment.element)
-          }
-        }
+    if (!this.pathFragments.length || !this.svgPointPrevious || !this.svgPointCurrent)
+      return false
+
+    const line: LineSegment = {
+      x1: this.svgPointPrevious.x,
+      x2: this.svgPointCurrent.x,
+      y1: this.svgPointPrevious.y,
+      y2: this.svgPointCurrent.y,
+    }
+
+    let erased = false
+    for (let i = 0; i < this.pathFragments.length; i++) {
+      const segment = this.pathFragments[i]
+      if (!this._erased.includes(segment.element) && this.lineLineIntersect(segment, line)) {
+        this.drauu._removeNode(segment.element)
+        this._erased.push(segment.element)
+        erased = true
       }
     }
 
-    if (this._erased.length)
+    if (erased)
       this.pathFragments = this.pathFragments.filter(v => !this._erased.includes(v.element))
-    return this._erased.length > 0
+    return erased
   }
 
   private lineLineIntersect(line1: LineSegment, line2: LineSegment): boolean {

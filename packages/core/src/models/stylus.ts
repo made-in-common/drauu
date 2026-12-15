@@ -18,7 +18,7 @@ export class StylusModel extends BaseModel<SVGPathElement> {
 
   override onMove(point: Point): boolean {
     if (!this.el)
-      this.onStart(point)
+      return false
 
     if (this.points[this.points.length - 1] !== point)
       this.points.push(point)

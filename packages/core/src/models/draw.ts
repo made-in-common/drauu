@@ -9,14 +9,18 @@ export class DrawModel extends BaseModel<SVGPathElement> {
   private count = 0
   private arrowId: string | undefined
 
-  override onStart(point: Point): SVGPathElement {
+  override onStart(point: Point): SVGPathElement | SVGGElement {
     this.el = this.createElement('path', { fill: 'transparent' })
     this.points = [point]
+    this.count = 0
 
     if (this.brush.arrowEnd) {
       this.arrowId = guid()
-      const head = createArrowHead(this.arrowId, this.brush.color)
-      this.el.appendChild(head)
+      const g = document.createElementNS('http://www.w3.org/2000/svg', 'g')
+      g.append(createArrowHead(this.arrowId, this.brush.color))
+      g.append(this.el)
+      this.attr('marker-end', `url(#${this.arrowId})`)
+      return g
     }
 
     return this.el
@@ -24,7 +28,7 @@ export class DrawModel extends BaseModel<SVGPathElement> {
 
   override onMove(point: Point): boolean {
     if (!this.el)
-      this.onStart(point)
+      return false
 
     if (this.points[this.points.length - 1] !== point) {
       this.points.push(point)
@@ -51,13 +55,22 @@ export class DrawModel extends BaseModel<SVGPathElement> {
 
     path.setAttribute('d', DrawModel.toSvgData(simplify(this.points, 1, true)))
 
-    if (!path.getTotalLength()) {
+    let length = 0
+    try {
+      length = path.getTotalLength()
+    }
+    catch {
+      return false
+    }
+
+    if (!length) {
       // Draw a point
       const { x, y } = this.points[0]
       const r = this.brush.size / 2
       path.setAttribute('d', `M ${x - r} ${y} a ${r},${r} 0 1,0 ${r * 2},0 a ${r},${r} 0 1,0 ${-r * 2},0`)
       path.setAttribute('fill', this.brush.color)
       path.setAttribute('stroke-width', '0')
+      path.removeAttribute('marker-end')
     }
 
     return true
