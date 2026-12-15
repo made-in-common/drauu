@@ -50,12 +50,16 @@ export abstract class BaseModel<T extends SVGElement> {
     const scale = this.drauu.options.coordinateScale ?? 1
     const offset = this.drauu.options.offset ?? { x: 0, y: 0 }
 
+    const pressure = event.pointerType === 'pen'
+      ? event.pressure
+      : 0.5
+
     if (this.drauu.options.coordinateTransform === false) {
       const rect = this.drauu.el!.getBoundingClientRect()
       return {
         x: (event.pageX / cssZoom - rect.left + offset.x) * scale,
         y: (event.pageY / cssZoom - rect.top + offset.y) * scale,
-        pressure: event.pressure,
+        pressure,
       }
     }
     else {
@@ -66,7 +70,7 @@ export abstract class BaseModel<T extends SVGElement> {
       return {
         x: loc.x * scale,
         y: loc.y * scale,
-        pressure: event.pressure,
+        pressure,
       }
     }
   }
