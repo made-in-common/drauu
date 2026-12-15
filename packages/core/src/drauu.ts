@@ -1,7 +1,28 @@
-import type { DrauuModel } from './models'
+import type { DrauuModel, EraserModel } from './models'
 import type { Brush, DrawingMode, EventsMap, Operation, Options } from './types'
 import { createNanoEvents } from 'nanoevents'
 import { createModels } from './models'
+
+function indexSvgElements(el: SVGSVGElement, preserveExisting = false): (SVGElement | null)[] {
+  const elements: (SVGElement | null)[] = []
+  for (const child of Array.from(el.children)) {
+    const node = child as SVGElement
+    const raw = preserveExisting ? node.dataset.drauu_index : undefined
+    const existing = raw
+      ? Number(raw)
+      : Number.NaN
+    if (Number.isInteger(existing) && existing >= 0 && !elements[existing]) {
+      while (elements.length < existing)
+        elements.push(null)
+      elements[existing] = node
+    }
+    else {
+      const index = elements.push(node) - 1
+      node.dataset.drauu_index = index.toString()
+    }
+  }
+  return elements
+}
 
 export class Drauu {
   el: SVGSVGElement | null = null
@@ -40,6 +61,8 @@ export class Drauu {
   }
 
   set mode(v: DrawingMode) {
+    this.cancel()
+
     const unselected = this._models[this.mode]
     unselected.onUnselected()
 
@@ -103,10 +126,14 @@ export class Drauu {
       listenWindow.removeEventListener('touchmove', touchMove)
     })
 
+    this._elements = indexSvgElements(this.el, this._opStack.length > 0)
+    this.model.onSelected(this.el)
     this._emitter.emit('mounted')
   }
 
   unmount(): void {
+    this.cancel()
+    this.model.onUnselected()
     this._disposables.forEach(fn => fn())
     this._disposables.length = 0
     this._elements.length = 0
@@ -123,6 +150,7 @@ export class Drauu {
     if (!this.canUndo() || this.drawing)
       return false
     this._opStack[--this._opIndex].undo()
+    this.model.onSelected(this.el)
     this._emitter.emit('changed')
     return true
   }
@@ -131,6 +159,7 @@ export class Drauu {
     if (!this.canRedo() || this.drawing)
       return false
     this._opStack[this._opIndex++].redo()
+    this.model.onSelected(this.el)
     this._emitter.emit('changed')
     return true
   }
@@ -159,11 +188,12 @@ export class Drauu {
       return
     event.stopPropagation()
     event.preventDefault()
-    if (this._currentNode)
-      this.cancel()
+    this.cancel()
     this.drawing = true
     this._originalPointerId = event.pointerId
     this._emitter.emit('start')
+    if (!this.drawing || !this.el)
+      return
     this._currentNode = this.model._eventDown(event)
     if (this._currentNode && this.mode !== 'eraseLine')
       this.el!.appendChild(this._currentNode)
@@ -209,7 +239,7 @@ export class Drauu {
 
   private acceptsInput(event: PointerEvent): boolean {
     return (!this.options.acceptsInputTypes || (this.options.acceptsInputTypes as readonly string[]).includes(event.pointerType))
-      && !(this._originalPointerId && this._originalPointerId !== event.pointerId)
+      && !(this._originalPointerId !== null && this._originalPointerId !== event.pointerId)
   }
 
   private eventKeyboard(event: KeyboardEvent): void {
@@ -218,7 +248,7 @@ export class Drauu {
     this.shiftPressed = event.shiftKey
     this.altPressed = event.altKey
     // redraw
-    if (this.model.point && this.model.onMove(this.model.point))
+    if (this.drawing && this.model.point && this.model.onMove(this.model.point))
       this._emitter.emit('changed')
   }
 
@@ -233,19 +263,38 @@ export class Drauu {
   }
 
   clear(): void {
+    this.cancel()
     this._opStack.length = 0
     this._opIndex = 0
     this._elements = []
-    this.cancel()
-    this.el!.innerHTML = ''
+    if (this.el)
+      this.el.innerHTML = ''
+    this.model.onSelected(this.el)
     this._emitter.emit('changed')
   }
 
   cancel(): void {
+    let canceled = false
     if (this._currentNode) {
-      this.el!.removeChild(this._currentNode)
+      this._currentNode.remove()
       this._currentNode = undefined
+      canceled = true
+    }
+    this.model.el = null
+    if (this.mode === 'eraseLine' && this.drawing) {
+      const op = (this.model as EraserModel).onEnd()
+      if (op) {
+        op.undo()
+        this.model.onSelected(this.el)
+        canceled = true
+      }
+    }
+    this.drawing = false
+    this._originalPointerId = null
+    if (canceled) {
       this._emitter.emit('canceled')
+      if (this.el)
+        this._emitter.emit('changed')
     }
   }
 
@@ -255,7 +304,12 @@ export class Drauu {
 
   load(svg: string): void {
     this.clear()
-    this.el!.innerHTML = svg
+    if (!this.el)
+      return
+    this.el.innerHTML = svg
+    this._elements = indexSvgElements(this.el)
+    this.model.onSelected(this.el)
+    this._emitter.emit('changed')
   }
 
   /**
