@@ -851,4 +851,69 @@ describe('drauu core', () => {
         drauu.unmount()
     }
   })
+
+  it('preserves history element indices across unmount() and remount()', () => {
+    const drauu = createDrauu({
+      el: svg,
+      coordinateTransform: false,
+      brush: { color: '#000', size: 3, mode: 'stylus' },
+    })
+
+    // Draw A (index 0) and B (index 1)
+    svg.dispatchEvent(createPointer('pointerdown', 0, 30))
+    window.dispatchEvent(createPointer('pointermove', 100, 30))
+    window.dispatchEvent(createPointer('pointerup', 100, 30))
+    const strokeA = svg.children[0] as SVGElement
+    strokeA.id = 'stroke-a'
+    mockHorizontalLineGeometry(strokeA, 30, 100)
+
+    svg.dispatchEvent(createPointer('pointerdown', 0, 80))
+    window.dispatchEvent(createPointer('pointermove', 100, 80))
+    window.dispatchEvent(createPointer('pointerup', 100, 80))
+    const strokeB = svg.children[1] as SVGElement
+    strokeB.id = 'stroke-b'
+    mockHorizontalLineGeometry(strokeB, 80, 100)
+
+    // Erase A, then unmount and remount the same SVG
+    drauu.mode = 'eraseLine'
+    svg.dispatchEvent(createPointer('pointerdown', 50, 0))
+    window.dispatchEvent(createPointer('pointermove', 50, 50))
+    window.dispatchEvent(createPointer('pointerup', 50, 50))
+    expect(Array.from(svg.children, el => el.id)).toEqual(['stroke-b'])
+
+    drauu.unmount()
+    drauu.mount(svg)
+    expect(strokeB.dataset.drauu_index).toBe('1')
+
+    // Undo erase A, undo draw B, redo draw B -> order must remain [A, B]
+    expect(drauu.undo()).toBe(true)
+    expect(Array.from(svg.children, el => el.id)).toEqual(['stroke-a', 'stroke-b'])
+
+    expect(drauu.undo()).toBe(true)
+    expect(Array.from(svg.children, el => el.id)).toEqual(['stroke-a'])
+
+    expect(drauu.redo()).toBe(true)
+    expect(Array.from(svg.children, el => el.id)).toEqual(['stroke-a', 'stroke-b'])
+
+    drauu.unmount()
+  })
+
+  it('skips emitting changed in cancel() if a canceled listener unmounts', () => {
+    const drauu = createDrauu({
+      el: svg,
+      coordinateTransform: false,
+      brush: { color: '#000', size: 3, mode: 'stylus' },
+    })
+
+    const changed = vi.fn(() => drauu.dump())
+    drauu.on('canceled', () => drauu.unmount())
+
+    svg.dispatchEvent(createPointer('pointerdown', 10, 10))
+    window.dispatchEvent(createPointer('pointermove', 30, 30))
+
+    drauu.on('changed', changed)
+    expect(() => drauu.cancel()).not.toThrow()
+    expect(drauu.mounted).toBe(false)
+    expect(changed).not.toHaveBeenCalled()
+  })
 })

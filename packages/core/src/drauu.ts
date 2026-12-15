@@ -3,12 +3,25 @@ import type { Brush, DrawingMode, EventsMap, Operation, Options } from './types'
 import { createNanoEvents } from 'nanoevents'
 import { createModels } from './models'
 
-function indexSvgElements(el: SVGSVGElement): SVGElement[] {
-  return Array.from(el.children, (child, index) => {
+function indexSvgElements(el: SVGSVGElement, preserveExisting = false): (SVGElement | null)[] {
+  const elements: (SVGElement | null)[] = []
+  for (const child of Array.from(el.children)) {
     const node = child as SVGElement
-    node.dataset.drauu_index = index.toString()
-    return node
-  })
+    const raw = preserveExisting ? node.dataset.drauu_index : undefined
+    const existing = raw
+      ? Number(raw)
+      : Number.NaN
+    if (Number.isInteger(existing) && existing >= 0 && !elements[existing]) {
+      while (elements.length < existing)
+        elements.push(null)
+      elements[existing] = node
+    }
+    else {
+      const index = elements.push(node) - 1
+      node.dataset.drauu_index = index.toString()
+    }
+  }
+  return elements
 }
 
 export class Drauu {
@@ -113,7 +126,7 @@ export class Drauu {
       listenWindow.removeEventListener('touchmove', touchMove)
     })
 
-    this._elements = indexSvgElements(this.el)
+    this._elements = indexSvgElements(this.el, this._opStack.length > 0)
     this.model.onSelected(this.el)
     this._emitter.emit('mounted')
   }
@@ -280,7 +293,8 @@ export class Drauu {
     this._originalPointerId = null
     if (canceled) {
       this._emitter.emit('canceled')
-      this._emitter.emit('changed')
+      if (this.el)
+        this._emitter.emit('changed')
     }
   }
 
