@@ -1,6 +1,7 @@
 import type { Brush, DrawingMode } from 'drauu'
 import { createDrauu } from 'drauu'
-import 'virtual:windi.css'
+import '@unocss/reset/tailwind.css'
+import 'virtual:uno.css'
 import './style.css'
 
 const drauu = createDrauu({
@@ -71,13 +72,34 @@ document.getElementById('download')?.addEventListener('click', () => {
 })
 
 const modes: { el: HTMLElement, brush: Partial<Brush> }[] = [
-  { el: document.getElementById('m-stylus')!, brush: { mode: 'stylus', arrowEnd: false } },
-  { el: document.getElementById('m-eraser')!, brush: { mode: 'eraseLine', arrowEnd: false } },
-  { el: document.getElementById('m-draw')!, brush: { mode: 'draw', arrowEnd: false } },
-  { el: document.getElementById('m-line')!, brush: { mode: 'line', arrowEnd: false } },
-  { el: document.getElementById('m-arrow')!, brush: { mode: 'line', arrowEnd: true } },
-  { el: document.getElementById('m-rect')!, brush: { mode: 'rectangle', arrowEnd: false } },
-  { el: document.getElementById('m-ellipse')!, brush: { mode: 'ellipse', arrowEnd: false } },
+  {
+    el: document.getElementById('m-stylus')!,
+    brush: { mode: 'stylus', arrowEnd: false },
+  },
+  {
+    el: document.getElementById('m-eraser')!,
+    brush: { mode: 'eraseLine', arrowEnd: false },
+  },
+  {
+    el: document.getElementById('m-draw')!,
+    brush: { mode: 'draw', arrowEnd: false },
+  },
+  {
+    el: document.getElementById('m-line')!,
+    brush: { mode: 'line', arrowEnd: false },
+  },
+  {
+    el: document.getElementById('m-arrow')!,
+    brush: { mode: 'line', arrowEnd: true },
+  },
+  {
+    el: document.getElementById('m-rect')!,
+    brush: { mode: 'rectangle', arrowEnd: false },
+  },
+  {
+    el: document.getElementById('m-ellipse')!,
+    brush: { mode: 'ellipse', arrowEnd: false },
+  },
 ]
 modes.forEach(({ el, brush }) => {
   el.addEventListener('click', () => {
@@ -89,9 +111,18 @@ modes.forEach(({ el, brush }) => {
 })
 
 const lines: { el: HTMLElement, value: string | undefined }[] = [
-  { el: document.getElementById('l-solid')!, value: undefined },
-  { el: document.getElementById('l-dashed')!, value: '4' },
-  { el: document.getElementById('l-dotted')!, value: '1 7' },
+  {
+    el: document.getElementById('l-solid')!,
+    value: undefined,
+  },
+  {
+    el: document.getElementById('l-dashed')!,
+    value: '4',
+  },
+  {
+    el: document.getElementById('l-dotted')!,
+    value: '1 7',
+  },
 ]
 
 lines.forEach(({ el, value }) => {

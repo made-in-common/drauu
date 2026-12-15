@@ -1,16 +1,15 @@
-import path from 'node:path'
+import { fileURLToPath } from 'node:url'
+import UnoCSS from 'unocss/vite'
 import { defineConfig } from 'vite'
-import WindiCSS from 'vite-plugin-windicss'
 
 export default defineConfig({
   resolve: {
     alias: {
-      '~/': `${path.resolve(__dirname, 'src')}/`,
-      'drauu': path.resolve(__dirname, '../packages/core/src/index.ts'),
+      drauu: fileURLToPath(new URL('../packages/core/src/index.ts', import.meta.url)),
     },
   },
   plugins: [
-    WindiCSS(),
+    UnoCSS(fileURLToPath(new URL('./uno.config.ts', import.meta.url))),
   ],
   server: {
     fs: {

@@ -8,5 +8,4 @@ button {
   &:focus {
     @apply bg-gray-200;
   }
-
 }
