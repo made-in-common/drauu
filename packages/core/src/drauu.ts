@@ -3,6 +3,14 @@ import type { Brush, DrawingMode, EventsMap, Operation, Options } from './types'
 import { createNanoEvents } from 'nanoevents'
 import { createModels } from './models'
 
+function indexSvgElements(el: SVGSVGElement): SVGElement[] {
+  return Array.from(el.children, (child, index) => {
+    const node = child as SVGElement
+    node.dataset.drauu_index = index.toString()
+    return node
+  })
+}
+
 export class Drauu {
   el: SVGSVGElement | null = null
   svgPoint: DOMPoint | null = null
@@ -105,6 +113,7 @@ export class Drauu {
       listenWindow.removeEventListener('touchmove', touchMove)
     })
 
+    this._elements = indexSvgElements(this.el)
     this.model.onSelected(this.el)
     this._emitter.emit('mounted')
   }
@@ -170,6 +179,8 @@ export class Drauu {
     this.drawing = true
     this._originalPointerId = event.pointerId
     this._emitter.emit('start')
+    if (!this.drawing || !this.el)
+      return
     this._currentNode = this.model._eventDown(event)
     if (this._currentNode && this.mode !== 'eraseLine')
       this.el!.appendChild(this._currentNode)
@@ -267,8 +278,10 @@ export class Drauu {
     }
     this.drawing = false
     this._originalPointerId = null
-    if (canceled)
+    if (canceled) {
       this._emitter.emit('canceled')
+      this._emitter.emit('changed')
+    }
   }
 
   dump(): string {
@@ -280,11 +293,7 @@ export class Drauu {
     if (!this.el)
       return
     this.el.innerHTML = svg
-    this._elements = Array.from(this.el.children, (child, index) => {
-      const node = child as SVGElement
-      node.dataset.drauu_index = index.toString()
-      return node
-    })
+    this._elements = indexSvgElements(this.el)
     this.model.onSelected(this.el)
     this._emitter.emit('changed')
   }

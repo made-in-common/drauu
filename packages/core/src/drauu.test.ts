@@ -742,4 +742,113 @@ describe('drauu core', () => {
     expect(touchStroke).toBe(mouseStroke)
     expect(lightPenStroke).not.toBe(heavyPenStroke)
   })
+
+  it('indexes pre-existing SVG children on mount() so erase and undo preserve DOM order', () => {
+    const first = createMockLine(30)
+    first.id = 'pre-first'
+    const second = createMockLine(80)
+    second.id = 'pre-second'
+    svg.append(first, second)
+
+    const drauu = createDrauu({
+      el: svg,
+      coordinateTransform: false,
+      brush: { color: '#000', size: 3, mode: 'eraseLine' },
+    })
+
+    expect(first.dataset.drauu_index).toBe('0')
+    expect(second.dataset.drauu_index).toBe('1')
+
+    // Erase only the second pre-existing element
+    svg.dispatchEvent(createPointer('pointerdown', 50, 60))
+    window.dispatchEvent(createPointer('pointermove', 50, 100))
+    window.dispatchEvent(createPointer('pointerup', 50, 100))
+    expect(svg.children.length).toBe(1)
+    expect(svg.children[0].id).toBe('pre-first')
+
+    // Undo restores second AFTER first, not prepended before first
+    expect(drauu.undo()).toBe(true)
+    expect(svg.children.length).toBe(2)
+    expect(svg.children[0].id).toBe('pre-first')
+    expect(svg.children[1].id).toBe('pre-second')
+
+    drauu.unmount()
+  })
+
+  it('emits changed when cancel() modifies the SVG during draw or erase', () => {
+    const drauu = createDrauu({
+      el: svg,
+      coordinateTransform: false,
+      brush: { color: '#000', size: 3, mode: 'stylus' },
+    })
+
+    let lastDump = ''
+    const changed = vi.fn(() => {
+      lastDump = drauu.dump()
+    })
+    drauu.on('changed', changed)
+
+    // Mid-draw cancel removes temporary path and notifies changed listeners
+    svg.dispatchEvent(createPointer('pointerdown', 10, 10))
+    window.dispatchEvent(createPointer('pointermove', 30, 30))
+    expect(lastDump).toContain('<path')
+    changed.mockClear()
+
+    drauu.cancel()
+    expect(changed).toHaveBeenCalledTimes(1)
+    expect(lastDump).toBe('')
+
+    // Idle cancel does not emit changed
+    changed.mockClear()
+    drauu.cancel()
+    expect(changed).not.toHaveBeenCalled()
+
+    // Mid-erase cancel restores erased element and notifies changed listeners
+    const line = createMockLine(50)
+    line.id = 'restored-line'
+    drauu._appendNode(line)
+    drauu.mode = 'eraseLine'
+
+    svg.dispatchEvent(createPointer('pointerdown', 50, 0))
+    window.dispatchEvent(createPointer('pointermove', 50, 100))
+    expect(lastDump).toBe('')
+    changed.mockClear()
+
+    drauu.cancel()
+    expect(changed).toHaveBeenCalledTimes(1)
+    expect(lastDump).toContain('restored-line')
+
+    drauu.unmount()
+  })
+
+  it('aborts eventStart() cleanly if a start listener clears, switches mode, or unmounts', () => {
+    for (const action of ['clear', 'mode', 'unmount'] as const) {
+      svg.innerHTML = ''
+      const drauu = createDrauu({
+        el: svg,
+        coordinateTransform: false,
+        brush: { color: '#000', size: 3, mode: 'stylus' },
+      })
+
+      drauu.on('start', () => {
+        if (action === 'clear')
+          drauu.clear()
+        else if (action === 'mode')
+          drauu.mode = 'line'
+        else
+          drauu.unmount()
+      })
+
+      expect(() => {
+        svg.dispatchEvent(createPointer('pointerdown', 10, 10))
+      }).not.toThrow()
+
+      expect(drauu.drawing).toBe(false)
+      expect(drauu.model.el).toBeNull()
+      expect(svg.children.length).toBe(0)
+
+      if (drauu.mounted)
+        drauu.unmount()
+    }
+  })
 })
