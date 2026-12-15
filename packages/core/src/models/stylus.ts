@@ -5,7 +5,7 @@ import { BaseModel } from './base'
 export class StylusModel extends BaseModel<SVGPathElement> {
   public points: Point[] = []
 
-  override onStart(point: Point) {
+  override onStart(point: Point): SVGPathElement {
     this.el = document.createElementNS('http://www.w3.org/2000/svg', 'path')
 
     this.points = [point]
@@ -16,7 +16,7 @@ export class StylusModel extends BaseModel<SVGPathElement> {
     return this.el
   }
 
-  override onMove(point: Point) {
+  override onMove(point: Point): boolean {
     if (!this.el)
       this.onStart(point)
 
@@ -27,20 +27,18 @@ export class StylusModel extends BaseModel<SVGPathElement> {
     return true
   }
 
-  override onEnd() {
+  override onEnd(): boolean {
     const path = this.el
     this.el = null
 
-    if (!path)
-      return false
-    return true
+    return Boolean(path)
   }
 
-  getSvgData(points: Point[]) {
+  getSvgData(points: Point[]): string {
     return StylusModel.getSvgData(points, this.brush)
   }
 
-  static getSvgData(points: Point[], brush: Brush) {
+  static getSvgData(points: Point[], brush: Brush): string {
     const stroke = pf.getStroke(points, {
       size: brush.size,
       thinning: 0.9,
@@ -67,6 +65,8 @@ export class StylusModel extends BaseModel<SVGPathElement> {
     )
 
     d.push('Z')
-    return d.map(i => typeof i === 'number' ? i.toFixed(2) : i).join(' ')
+    return d.map(i => typeof i === 'number'
+      ? i.toFixed(2)
+      : i).join(' ')
   }
 }

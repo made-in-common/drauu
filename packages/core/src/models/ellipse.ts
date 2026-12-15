@@ -3,7 +3,7 @@ import { numSort, splitNum } from '../utils'
 import { BaseModel } from './base'
 
 export class EllipseModel extends BaseModel<SVGEllipseElement> {
-  override onStart(point: Point) {
+  override onStart(point: Point): SVGEllipseElement {
     this.el = this.createElement('ellipse')
 
     this.attr('cx', point.x)
@@ -12,7 +12,7 @@ export class EllipseModel extends BaseModel<SVGEllipseElement> {
     return this.el
   }
 
-  override onMove(point: Point) {
+  override onMove(point: Point): boolean {
     if (!this.el || !this.start)
       return false
 
@@ -45,7 +45,7 @@ export class EllipseModel extends BaseModel<SVGEllipseElement> {
     return true
   }
 
-  override onEnd() {
+  override onEnd(): boolean {
     const path = this.el
     this.el = null
 

@@ -8,7 +8,9 @@ import { LineModel } from './line'
 import { RectModel } from './rect'
 import { StylusModel } from './stylus'
 
-export function createModels(drauu: Drauu): Record<DrawingMode, DrawModel | StylusModel | LineModel | RectModel | EllipseModel | EraserModel> {
+export type DrauuModel = DrawModel | StylusModel | LineModel | RectModel | EllipseModel | EraserModel
+
+export function createModels(drauu: Drauu): Record<DrawingMode, DrauuModel> {
   return {
     draw: new DrawModel(drauu),
     stylus: new StylusModel(drauu),

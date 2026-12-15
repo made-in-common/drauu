@@ -1,4 +1,4 @@
-export function createArrowHead(id: string, fill: string) {
+export function createArrowHead(id: string, fill: string): SVGDefsElement {
   const defs = document.createElementNS('http://www.w3.org/2000/svg', 'defs')
   const marker = document.createElementNS('http://www.w3.org/2000/svg', 'marker')
   const head = document.createElementNS('http://www.w3.org/2000/svg', 'path')

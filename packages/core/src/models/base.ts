@@ -28,19 +28,19 @@ export abstract class BaseModel<T extends SVGElement> {
     return undefined
   }
 
-  get brush() {
+  get brush(): Brush {
     return this.drauu.brush
   }
 
-  get shiftPressed() {
+  get shiftPressed(): boolean {
     return this.drauu.shiftPressed
   }
 
-  get altPressed() {
+  get altPressed(): boolean {
     return this.drauu.altPressed
   }
 
-  get svgElement() {
+  get svgElement(): SVGSVGElement | null {
     return this.drauu.el
   }
 
@@ -91,11 +91,16 @@ export abstract class BaseModel<T extends SVGElement> {
     return el
   }
 
-  protected attr(name: string, value: string | number) {
-    this.el!.setAttribute(name, typeof value === 'string' ? value : value.toFixed(D))
+  protected attr(name: string, value: string | number): void {
+    this.el!.setAttribute(
+      name,
+      typeof value === 'string'
+        ? value
+        : value.toFixed(D),
+    )
   }
 
-  private _setEvent(event: PointerEvent) {
+  private _setEvent(event: PointerEvent): void {
     this.event = event
     this.point = this.getMousePosition(event)
   }
@@ -103,7 +108,7 @@ export abstract class BaseModel<T extends SVGElement> {
   /**
    * @internal
    */
-  _eventDown(event: PointerEvent) {
+  _eventDown(event: PointerEvent): SVGElement | undefined {
     this._setEvent(event)
     this.start = this.point
     return this.onStart(this.point)
@@ -112,7 +117,7 @@ export abstract class BaseModel<T extends SVGElement> {
   /**
    * @internal
    */
-  _eventMove(event: PointerEvent) {
+  _eventMove(event: PointerEvent): boolean {
     this._setEvent(event)
     return this.onMove(this.point)
   }
@@ -120,7 +125,7 @@ export abstract class BaseModel<T extends SVGElement> {
   /**
    * @internal
    */
-  _eventUp(event: PointerEvent) {
+  _eventUp(event: PointerEvent): Operation | boolean | undefined {
     this._setEvent(event)
     return this.onEnd(this.point)
   }

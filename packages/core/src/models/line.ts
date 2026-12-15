@@ -4,7 +4,7 @@ import { createArrowHead } from '../utils/dom'
 import { BaseModel } from './base'
 
 export class LineModel extends BaseModel<SVGLineElement> {
-  override onStart(point: Point) {
+  override onStart(point: Point): SVGLineElement | SVGGElement {
     this.el = this.createElement('line', { fill: 'transparent' })
 
     this.attr('x1', point.x)
@@ -24,7 +24,7 @@ export class LineModel extends BaseModel<SVGLineElement> {
     return this.el
   }
 
-  override onMove(point: Point) {
+  override onMove(point: Point): boolean {
     if (!this.el)
       return false
 
@@ -63,7 +63,7 @@ export class LineModel extends BaseModel<SVGLineElement> {
     return true
   }
 
-  override onEnd() {
+  override onEnd(): boolean {
     const path = this.el
     this.el = null
 

@@ -9,7 +9,7 @@ export class DrawModel extends BaseModel<SVGPathElement> {
   private count = 0
   private arrowId: string | undefined
 
-  override onStart(point: Point) {
+  override onStart(point: Point): SVGPathElement {
     this.el = this.createElement('path', { fill: 'transparent' })
     this.points = [point]
 
@@ -22,7 +22,7 @@ export class DrawModel extends BaseModel<SVGPathElement> {
     return this.el
   }
 
-  override onMove(point: Point) {
+  override onMove(point: Point): boolean {
     if (!this.el)
       this.onStart(point)
 
@@ -42,7 +42,7 @@ export class DrawModel extends BaseModel<SVGPathElement> {
     return true
   }
 
-  override onEnd() {
+  override onEnd(): boolean {
     const path = this.el
     this.el = null
 
@@ -63,8 +63,10 @@ export class DrawModel extends BaseModel<SVGPathElement> {
     return true
   }
 
-  // https://francoisromain.medium.com/smooth-a-svg-path-with-cubic-bezier-curves-e37b49d46c74
-  static line(a: Point, b: Point) {
+  /**
+   * @see https://francoisromain.medium.com/smooth-a-svg-path-with-cubic-bezier-curves-e37b49d46c74
+   */
+  static line(a: Point, b: Point): { length: number, angle: number } {
     const lengthX = b.x - a.x
     const lengthY = b.y - a.y
     return {
@@ -73,7 +75,7 @@ export class DrawModel extends BaseModel<SVGPathElement> {
     }
   }
 
-  static controlPoint(current: Point, previous: Point, next?: Point, reverse?: boolean) {
+  static controlPoint(current: Point, previous: Point, next?: Point, reverse?: boolean): { x: number, y: number } {
   // When 'current' is the first or last point of the array
   // 'previous' or 'next' don't exist.
   // Replace with 'current'
@@ -92,7 +94,7 @@ export class DrawModel extends BaseModel<SVGPathElement> {
     return { x, y }
   }
 
-  static bezierCommand(point: Point, i: number, points: Point[]) {
+  static bezierCommand(point: Point, i: number, points: Point[]): string {
   // start control point
     const cps = DrawModel.controlPoint(points[i - 1], points[i - 2], point)
     // end control point
@@ -100,7 +102,7 @@ export class DrawModel extends BaseModel<SVGPathElement> {
     return `C ${cps.x.toFixed(D)},${cps.y.toFixed(D)} ${cpe.x.toFixed(D)},${cpe.y.toFixed(D)} ${point.x.toFixed(D)},${point.y.toFixed(D)}`
   }
 
-  static toSvgData(points: Point[]) {
+  static toSvgData(points: Point[]): string {
     return points.reduce(
       (acc, point, i, a) =>
         i === 0

@@ -1,3 +1,4 @@
+import type { DrauuModel } from './models'
 import type { Brush, DrawingMode, EventsMap, Operation, Options } from './types'
 import { createNanoEvents } from 'nanoevents'
 import { createModels } from './models'
@@ -26,15 +27,15 @@ export class Drauu {
       this.mount(options.el, options.eventTarget, options.window)
   }
 
-  get model() {
+  get model(): DrauuModel {
     return this._models[this.mode]
   }
 
-  get mounted() {
+  get mounted(): boolean {
     return !!this.el
   }
 
-  get mode() {
+  get mode(): DrawingMode {
     return this.options.brush!.mode || 'stylus'
   }
 
@@ -46,7 +47,7 @@ export class Drauu {
     this.model.onSelected(this.el)
   }
 
-  get brush() {
+  get brush(): Brush {
     return this.options.brush!
   }
 
@@ -54,14 +55,14 @@ export class Drauu {
     this.options.brush = v
   }
 
-  resolveSelector<T>(selector: string | T | null | undefined): T | null {
+  resolveSelector<T extends Element = Element>(selector: string | T | null | undefined): T | null {
     if (typeof selector === 'string')
-      return document.querySelector(selector) as unknown as T
+      return document.querySelector<T>(selector)
     else
       return selector || null
   }
 
-  mount(el: string | SVGSVGElement, eventEl?: string | Element, listenWindow: Window = window) {
+  mount(el: string | SVGSVGElement, eventEl?: string | Element, listenWindow: Window = window): void {
     if (this.el)
       throw new Error('[drauu] already mounted, unmount previous target first')
 
@@ -76,9 +77,9 @@ export class Drauu {
 
     this.svgPoint = this.el.createSVGPoint()
 
-    const target: SVGSVGElement = this.resolveSelector(eventEl as any) || this.el!
+    const target: Element = this.resolveSelector(eventEl) || this.el
 
-    const start = this.eventStart.bind(this)
+    const start: EventListener = event => this.eventStart(event as PointerEvent)
     const move = this.eventMove.bind(this)
     const end = this.eventEnd.bind(this)
     const keyboard = this.eventKeyboard.bind(this)
@@ -105,7 +106,7 @@ export class Drauu {
     this._emitter.emit('mounted')
   }
 
-  unmount() {
+  unmount(): void {
     this._disposables.forEach(fn => fn())
     this._disposables.length = 0
     this._elements.length = 0
@@ -114,11 +115,11 @@ export class Drauu {
     this._emitter.emit('unmounted')
   }
 
-  on<K extends keyof EventsMap>(type: K, fn: EventsMap[K]) {
+  on<K extends keyof EventsMap>(type: K, fn: EventsMap[K]): () => void {
     return this._emitter.on(type, fn)
   }
 
-  undo() {
+  undo(): boolean {
     if (!this.canUndo() || this.drawing)
       return false
     this._opStack[--this._opIndex].undo()
@@ -126,7 +127,7 @@ export class Drauu {
     return true
   }
 
-  redo() {
+  redo(): boolean {
     if (!this.canRedo() || this.drawing)
       return false
     this._opStack[this._opIndex++].redo()
@@ -134,15 +135,15 @@ export class Drauu {
     return true
   }
 
-  canRedo() {
+  canRedo(): boolean {
     return this._opIndex < this._opStack.length
   }
 
-  canUndo() {
+  canUndo(): boolean {
     return this._opIndex > 0
   }
 
-  private eventMove(event: PointerEvent) {
+  private eventMove(event: PointerEvent): void {
     if (!this.acceptsInput(event) || !this.drawing)
       return
 
@@ -153,7 +154,7 @@ export class Drauu {
     }
   }
 
-  private eventStart(event: PointerEvent) {
+  private eventStart(event: PointerEvent): void {
     if (!this.acceptsInput(event))
       return
     event.stopPropagation()
@@ -169,7 +170,7 @@ export class Drauu {
     this._emitter.emit('changed')
   }
 
-  private eventEnd(event: PointerEvent) {
+  private eventEnd(event: PointerEvent): void {
     if (!this.acceptsInput(event) || !this.drawing)
       return
     const result = this.model._eventUp(event)
@@ -195,7 +196,7 @@ export class Drauu {
     this._originalPointerId = null
   }
 
-  private touchMove(event: TouchEvent) {
+  private touchMove(event: TouchEvent): void {
     const touches = Array.from(event.touches)
     /**
      * If you use an apple pencil on iPadOS and have "Scribble" enabled, you need to cancel the move event,
@@ -206,24 +207,22 @@ export class Drauu {
     }
   }
 
-  private acceptsInput(event: PointerEvent) {
-    return (!this.options.acceptsInputTypes || this.options.acceptsInputTypes.includes(event.pointerType as any))
+  private acceptsInput(event: PointerEvent): boolean {
+    return (!this.options.acceptsInputTypes || (this.options.acceptsInputTypes as readonly string[]).includes(event.pointerType))
       && !(this._originalPointerId && this._originalPointerId !== event.pointerId)
   }
 
-  private eventKeyboard(event: KeyboardEvent) {
+  private eventKeyboard(event: KeyboardEvent): void {
     if (this.shiftPressed === event.shiftKey && this.altPressed === event.altKey)
       return
     this.shiftPressed = event.shiftKey
     this.altPressed = event.altKey
     // redraw
-    if (this.model.point) {
-      if (this.model.onMove(this.model.point))
-        this._emitter.emit('changed')
-    }
+    if (this.model.point && this.model.onMove(this.model.point))
+      this._emitter.emit('changed')
   }
 
-  private commit(op: Operation) {
+  private commit(op: Operation): void {
     this._opStack.length = this._opIndex
     this._opStack.push(op)
     this._opIndex++
@@ -233,7 +232,7 @@ export class Drauu {
     this._emitter.emit('committed', node)
   }
 
-  clear() {
+  clear(): void {
     this._opStack.length = 0
     this._opIndex = 0
     this._elements = []
@@ -242,7 +241,7 @@ export class Drauu {
     this._emitter.emit('changed')
   }
 
-  cancel() {
+  cancel(): void {
     if (this._currentNode) {
       this.el!.removeChild(this._currentNode)
       this._currentNode = undefined
@@ -250,11 +249,11 @@ export class Drauu {
     }
   }
 
-  dump() {
+  dump(): string {
     return this.el!.innerHTML
   }
 
-  load(svg: string) {
+  load(svg: string): void {
     this.clear()
     this.el!.innerHTML = svg
   }
@@ -262,7 +261,7 @@ export class Drauu {
   /**
    * @internal
    */
-  _appendNode(node: SVGElement) {
+  _appendNode(node: SVGElement): void {
     const last = this._elements.at(-1)
     if (last)
       last.after(node)
@@ -275,7 +274,7 @@ export class Drauu {
   /**
    * @internal
    */
-  _removeNode(node: SVGElement) {
+  _removeNode(node: SVGElement): void {
     node.remove()
     this._elements[+node.dataset.drauu_index!] = null
   }
@@ -283,7 +282,7 @@ export class Drauu {
   /**
    * @internal
    */
-  _restoreNode(node: SVGElement) {
+  _restoreNode(node: SVGElement): void {
     const index = +node.dataset.drauu_index!
     this._elements[index] = node
     for (let i = index - 1; i >= 0; i--) {
@@ -297,6 +296,6 @@ export class Drauu {
   }
 }
 
-export function createDrauu(options?: Options) {
+export function createDrauu(options?: Options): Drauu {
   return new Drauu(options)
 }

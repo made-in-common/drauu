@@ -3,7 +3,7 @@ import { numSort, splitNum } from '../utils'
 import { BaseModel } from './base'
 
 export class RectModel extends BaseModel<SVGRectElement> {
-  override onStart(point: Point) {
+  override onStart(point: Point): SVGRectElement {
     this.el = this.createElement('rect')
 
     if (this.brush.cornerRadius) {
@@ -17,7 +17,7 @@ export class RectModel extends BaseModel<SVGRectElement> {
     return this.el
   }
 
-  override onMove(point: Point) {
+  override onMove(point: Point): boolean {
     if (!this.el || !this.start)
       return false
 
@@ -50,7 +50,7 @@ export class RectModel extends BaseModel<SVGRectElement> {
     return true
   }
 
-  override onEnd() {
+  override onEnd(): boolean {
     const path = this.el
     this.el = null
 

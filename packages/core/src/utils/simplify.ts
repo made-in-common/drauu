@@ -10,7 +10,7 @@ import type { Point } from '../types'
 // for 3D version, see 3d branch (configurability would draw significant performance overhead)
 
 // square distance between 2 points
-function getSqDist(p1: Point, p2: Point) {
+function getSqDist(p1: Point, p2: Point): number {
   const dx = p1.x - p2.x
   const dy = p1.y - p2.y
 
@@ -18,7 +18,7 @@ function getSqDist(p1: Point, p2: Point) {
 }
 
 // square distance from a point to a segment
-function getSqSegDist(p: Point, p1: Point, p2: Point) {
+function getSqSegDist(p: Point, p1: Point, p2: Point): number {
   let x = p1.x
   let y = p1.y
   let dx = p2.x - x
@@ -45,7 +45,7 @@ function getSqSegDist(p: Point, p1: Point, p2: Point) {
 // rest of the code doesn't care about point format
 
 // basic distance-based simplification
-function simplifyRadialDist(points: Point[], sqTolerance: number) {
+function simplifyRadialDist(points: Point[], sqTolerance: number): Point[] {
   let prevPoint = points[0]
   const newPoints = [prevPoint]
   let point
@@ -65,7 +65,7 @@ function simplifyRadialDist(points: Point[], sqTolerance: number) {
   return newPoints
 }
 
-function simplifyDPStep(points: Point[], first: number, last: number, sqTolerance: number, simplified: Point[]) {
+function simplifyDPStep(points: Point[], first: number, last: number, sqTolerance: number, simplified: Point[]): void {
   let maxSqDist = sqTolerance
   let index = 0
 
@@ -88,7 +88,7 @@ function simplifyDPStep(points: Point[], first: number, last: number, sqToleranc
 }
 
 // simplification using Ramer-Douglas-Peucker algorithm
-function simplifyDouglasPeucker(points: Point[], sqTolerance: number) {
+function simplifyDouglasPeucker(points: Point[], sqTolerance: number): Point[] {
   const last = points.length - 1
 
   const simplified = [points[0]]
@@ -98,8 +98,10 @@ function simplifyDouglasPeucker(points: Point[], sqTolerance: number) {
   return simplified
 }
 
-// both algorithms combined for awesome performance
-export function simplify(points: Point[], tolerance: number, highestQuality = false) {
+/**
+ * Both algorithms combined for awesome performance.
+ */
+export function simplify(points: Point[], tolerance: number, highestQuality = false): Point[] {
   if (points.length <= 2)
     return points
 

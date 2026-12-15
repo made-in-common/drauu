@@ -1,13 +1,20 @@
 import type { Operation, Point } from '../types'
 import { BaseModel } from './base'
 
-export interface EraserPathFragment {
+interface LineSegment {
   x1: number
   x2: number
   y1: number
   y2: number
+}
+
+export interface EraserPathFragment extends LineSegment {
   segment: number
-  element: any
+  element: SVGElement
+}
+
+function isSVGGeometryElement(el: Element): el is SVGGeometryElement {
+  return 'getTotalLength' in el && typeof el.getTotalLength === 'function'
 }
 
 export class EraserModel extends BaseModel<SVGRectElement> {
@@ -20,50 +27,22 @@ export class EraserModel extends BaseModel<SVGRectElement> {
   private _erased: SVGElement[] = []
 
   onSelected(el: SVGSVGElement | null): void {
-    const calculatePathFragments = (children: any, element?: any): void => {
-      if (children && children.length) {
-        for (let i = 0; i < children.length; i++) {
-          const ele = children[i] as any
-          if (ele.getTotalLength) {
-            const pathLength = ele.getTotalLength()
-
-            for (let j = 0; j < this.pathSubFactor; j++) {
-              const pos1 = ele.getPointAtLength(pathLength * j / this.pathSubFactor)
-              const pos2 = ele.getPointAtLength(pathLength * (j + 1) / this.pathSubFactor)
-              this.pathFragments.push({
-                x1: pos1.x,
-                x2: pos2.x,
-                y1: pos1.y,
-                y2: pos2.y,
-                segment: j,
-                element: element || ele,
-              })
-            }
-          }
-          else {
-            if (ele.children)
-              calculatePathFragments(ele.children, ele)
-          }
-        }
-      }
-    }
-
     if (el)
-      calculatePathFragments(el.children)
+      this.collectPathFragments(el.children)
   }
 
   onUnselected(): void {
     this.pathFragments = []
   }
 
-  override onStart(point: Point) {
+  override onStart(point: Point): undefined {
     this.svgPointPrevious = this.svgElement!.createSVGPoint()
     this.svgPointPrevious.x = point.x
     this.svgPointPrevious.y = point.y
     return undefined
   }
 
-  override onMove(point: Point) {
+  override onMove(point: Point): boolean {
     this.svgPointCurrent = this.svgElement!.createSVGPoint()
     this.svgPointCurrent.x = point.x
     this.svgPointCurrent.y = point.y
@@ -83,12 +62,38 @@ export class EraserModel extends BaseModel<SVGRectElement> {
     }
   }
 
-  private checkAndEraseElement() {
+  private collectPathFragments(children: HTMLCollection, element?: SVGElement): void {
+    for (let i = 0; i < children.length; i++) {
+      const ele = children[i]
+      if (isSVGGeometryElement(ele))
+        this.addGeometryFragments(ele, element || ele)
+      else if (ele.children.length)
+        this.collectPathFragments(ele.children, ele as SVGElement)
+    }
+  }
+
+  private addGeometryFragments(geometry: SVGGeometryElement, element: SVGElement): void {
+    const pathLength = geometry.getTotalLength()
+    for (let j = 0; j < this.pathSubFactor; j++) {
+      const pos1 = geometry.getPointAtLength(pathLength * j / this.pathSubFactor)
+      const pos2 = geometry.getPointAtLength(pathLength * (j + 1) / this.pathSubFactor)
+      this.pathFragments.push({
+        x1: pos1.x,
+        x2: pos2.x,
+        y1: pos1.y,
+        y2: pos2.y,
+        segment: j,
+        element,
+      })
+    }
+  }
+
+  private checkAndEraseElement(): boolean {
     if (this.pathFragments.length) {
       for (let i = 0; i < this.pathFragments.length; i++) {
         const segment = this.pathFragments[i]
         if (this.svgPointPrevious && this.svgPointCurrent) {
-          const line = {
+          const line: LineSegment = {
             x1: this.svgPointPrevious.x,
             x2: this.svgPointCurrent.x,
             y1: this.svgPointPrevious.y,
@@ -107,7 +112,7 @@ export class EraserModel extends BaseModel<SVGRectElement> {
     return this._erased.length > 0
   }
 
-  private lineLineIntersect(line1: any, line2: any): boolean {
+  private lineLineIntersect(line1: LineSegment, line2: LineSegment): boolean {
     const x1 = line1.x1
     const x2 = line1.x2
     const x3 = line2.x1
