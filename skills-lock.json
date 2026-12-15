@@ -1,0 +1,12 @@
+{
+  "skills": {
+    "tsdown": {
+      "computedHash": "29c987891882231833eaf9a44804d09647f5087e529bdf3cfce6d0f14a39c09c",
+      "skillPath": "skills/tsdown/SKILL.md",
+      "source": "tsdown",
+      "sourceType": "node_modules",
+      "version": "0.23.10"
+    }
+  },
+  "version": 2
+}

@@ -16,7 +16,7 @@
     "test": "pnpm run build && vitest",
     "ci": "pnpm run lint && pnpm run typecheck && pnpm run knip && pnpm run test --run && pnpm run play:build",
     "release": "bumpp -r",
-    "prepare": "git config core.hooksPath .githooks && simple-git-hooks && skills-npm"
+    "prepare": "git config core.hooksPath .githooks && simple-git-hooks && skills sync -y"
   },
   "devDependencies": {
     "@antfu/eslint-config": "catalog:dev",
@@ -32,7 +32,7 @@
     "nano-staged": "catalog:dev",
     "publint": "catalog:dev",
     "simple-git-hooks": "catalog:dev",
-    "skills-npm": "catalog:dev",
+    "skills": "catalog:dev",
     "tsdown": "catalog:dev",
     "tsdown-stale-guard": "catalog:testing",
     "tsnapi": "catalog:testing",
@@ -40,7 +40,7 @@
     "vitest": "catalog:testing"
   },
   "simple-git-hooks": {
-    "pre-commit": "pnpm i --frozen-lockfile --ignore-scripts --offline && pnpm run ci && pnpx nano-staged"
+    "pre-commit": "pnpm i --frozen-lockfile --ignore-scripts --offline && pnpm run ci && pnpm exec nano-staged"
   },
   "nano-staged": {
     "*": "eslint --fix --no-warn-ignored"

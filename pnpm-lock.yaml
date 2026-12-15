@@ -216,9 +216,9 @@ catalogs:
     simple-git-hooks:
       specifier: ^2.14.0
       version: 2.14.0
-    skills-npm:
-      specifier: ^4.2.0
-      version: 4.2.0
+    skills:
+      specifier: ^1.11.0
+      version: 1.11.0
     tsdown:
       specifier: ^0.23.10
       version: 0.23.10
@@ -303,9 +303,9 @@ importers:
       simple-git-hooks:
         specifier: catalog:dev
         version: 2.14.0
-      skills-npm:
+      skills:
         specifier: catalog:dev
-        version: 4.2.0
+        version: 1.11.0
       tsdown:
         specifier: catalog:dev
         version: 0.23.10(publint@0.3.25)(typescript@6.0.3)
@@ -1849,10 +1849,6 @@ packages:
     peerDependencies:
       vite: ^5.0.0-0 || ^6.0.0-0 || ^7.0.0-0 || ^8.0.0-0
 
-  '@vercel/detect-agent@1.2.3':
-    resolution: {integrity: sha512-VYNCgUc0nOmC4WJmWw9GkrKdfr8Zl4/rxhC5SvgacBgxiW9W/9NRttUoHHXV8xdII3MaRgkZZVX8Ikzc/Jmjag==}
-    engines: {node: '>=14'}
-
   '@vitest/eslint-plugin@1.6.28':
     resolution: {integrity: sha512-2QorUqhTIR7gaDkANEBTjuG2SE5MJgFaWElINyq9bIaOEJXycZUliu5xYSzG6QRLunWopYshgcRs2vW2CTRqGA==}
     engines: {node: '>=22'}
@@ -3275,11 +3271,6 @@ packages:
     resolution: {integrity: sha512-Xeg0ma58PRiVJnAZKotI4Re8LKcjRIvle3ynYviPguyb7NVYgMqnhCf0zQxxkKj26vxL0ZPsC9cicDyRDeZbwA==}
     engines: {node: '>=20'}
 
-  skills-npm@4.2.0:
-    resolution: {integrity: sha512-kU/KMtBA41D8a36o3PzTgfVmAAgzUd798MjTtf/giKmLl1af4cDN7vJTMdDxqn/HhxPwzIrejt7r1XOODUVpCQ==}
-    engines: {node: '>=22.20.0'}
-    hasBin: true
-
   skills@1.11.0:
     resolution: {integrity: sha512-vR7f/MGsM35UERuDF+puDh/7I4YtJEouYMnw1VplAeyvPLu9+sec4Cph6xsZbP0kUpQUEzczb1J5k1SUMFrfrw==}
     engines: {node: '>=22.20.0'}
@@ -3681,10 +3672,6 @@ packages:
         optional: true
       utf-8-validate:
         optional: true
-
-  xdg-basedir@5.1.0:
-    resolution: {integrity: sha512-GCPAHLvrIH13+c0SuacwvRYj2SxJXQ4kaVTT5xgL3kPrz56XxkF21IGhjSE1+W0aw7gpBWRGXLCPnPby6lSpmQ==}
-    engines: {node: '>=12'}
 
   xml-name-validator@5.0.0:
     resolution: {integrity: sha512-EvGK8EJ3DhaHfbRlETOWAS5pO9MZITeauHKJyb8wyajUfQUenkIg2MvLDTZ4T/TgIcm3HU0TFBgWWboAZ30UHg==}
@@ -4893,8 +4880,6 @@ snapshots:
       - cac
       - ocache
       - srvx
-
-  '@vercel/detect-agent@1.2.3': {}
 
   '@vitest/eslint-plugin@1.6.28(@typescript-eslint/eslint-plugin@8.75.0(@typescript-eslint/parser@8.75.0(eslint@10.17.0(jiti@2.7.0))(typescript@6.0.3))(eslint@10.17.0(jiti@2.7.0))(typescript@6.0.3))(eslint@10.17.0(jiti@2.7.0))(typescript@6.0.3)(vitest@5.1.2(@types/node@26.6.12)(happy-dom@21.0.4)(vite@8.4.3(@types/node@26.6.12)(jiti@2.7.0)(yaml@2.9.1)))':
     dependencies:
@@ -6645,18 +6630,6 @@ snapshots:
 
   sisteransi@2.0.1: {}
 
-  skills-npm@4.2.0:
-    dependencies:
-      '@clack/prompts': 1.9.0
-      '@vercel/detect-agent': 1.2.3
-      cac: 7.1.1
-      picocolors: 1.1.1
-      skills: 1.11.0
-      tinyglobby: 0.2.17
-      unconfig: 7.5.0
-      xdg-basedir: 5.1.0
-      yaml: 2.9.1
-
   skills@1.11.0:
     dependencies:
       nostics: 1.4.0
@@ -6982,8 +6955,6 @@ snapshots:
   word-wrap@1.2.5: {}
 
   ws@8.23.2: {}
-
-  xdg-basedir@5.1.0: {}
 
   xml-name-validator@5.0.0: {}
 

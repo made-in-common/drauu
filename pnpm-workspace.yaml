@@ -34,7 +34,7 @@ catalogs:
     nano-staged: ^1.0.2
     publint: ^0.3.25
     simple-git-hooks: ^2.14.0
-    skills-npm: ^4.2.0
+    skills: ^1.11.0
     tsdown: ^0.23.10
     typescript: ^6.0.3
   frontend:
