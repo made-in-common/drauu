@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import type { EraserModel } from './models'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createDrauu } from './drauu'
 
@@ -48,6 +49,27 @@ function createPointer(type: string, x: number, y: number, init: PointerEventIni
   Object.defineProperty(event, 'pageX', { value: init.pageX ?? x })
   Object.defineProperty(event, 'pageY', { value: init.pageY ?? y })
   return event
+}
+
+function mockHorizontalLineGeometry(el: SVGElement, y: number, length = 100): void {
+  Object.defineProperty(el, 'getTotalLength', {
+    configurable: true,
+    value: () => length,
+  })
+  Object.defineProperty(el, 'getPointAtLength', {
+    configurable: true,
+    value: (dist: number) => ({ x: dist, y }),
+  })
+}
+
+function createMockLine(y = 50, length = 100): SVGLineElement {
+  const line = document.createElementNS('http://www.w3.org/2000/svg', 'line')
+  line.setAttribute('x1', '0')
+  line.setAttribute('y1', String(y))
+  line.setAttribute('x2', String(length))
+  line.setAttribute('y2', String(y))
+  mockHorizontalLineGeometry(line, y, length)
+  return line
 }
 
 describe('drauu core', () => {
@@ -159,13 +181,7 @@ describe('drauu core', () => {
       coordinateTransform: false,
     })
 
-    const line = document.createElementNS('http://www.w3.org/2000/svg', 'line')
-    Object.defineProperty(line, 'getTotalLength', {
-      value: () => 100,
-    })
-    Object.defineProperty(line, 'getPointAtLength', {
-      value: (dist: number) => ({ x: dist, y: 50 }),
-    })
+    const line = createMockLine(50)
     drauu._appendNode(line)
     expect(svg.children.length).toBe(1)
 
@@ -179,6 +195,499 @@ describe('drauu core', () => {
     expect(svg.children.length).toBe(1)
     expect(drauu.redo()).toBe(true)
     expect(svg.children.length).toBe(0)
+
+    drauu.unmount()
+  })
+
+  it('cleanly resets active stroke state when clear() is called mid-stroke', () => {
+    const committed = vi.fn()
+    const canceled = vi.fn()
+    const drauu = createDrauu({
+      el: svg,
+      coordinateTransform: false,
+      brush: { color: '#000', size: 3, mode: 'draw' },
+    })
+    drauu.on('committed', committed)
+    drauu.on('canceled', canceled)
+
+    svg.dispatchEvent(createPointer('pointerdown', 10, 10, { pointerId: 1 }))
+    window.dispatchEvent(createPointer('pointermove', 25, 25, { pointerId: 1 }))
+    expect(drauu.drawing).toBe(true)
+    expect(svg.children.length).toBe(1)
+
+    drauu.clear()
+
+    expect(drauu.drawing).toBe(false)
+    expect(drauu.model.el).toBeNull()
+    expect(svg.children.length).toBe(0)
+    expect(drauu.canUndo()).toBe(false)
+    expect(canceled).toHaveBeenCalledTimes(1)
+
+    // Subsequent pointer events from the interrupted stroke must not crash or commit
+    expect(() => {
+      window.dispatchEvent(createPointer('pointermove', 40, 40, { pointerId: 1 }))
+      window.dispatchEvent(createPointer('pointerup', 40, 40, { pointerId: 1 }))
+    }).not.toThrow()
+    expect(committed).not.toHaveBeenCalled()
+    expect(svg.children.length).toBe(0)
+
+    // Subsequent stroke from a different pointerId works (originalPointerId was reset)
+    drauu.mode = 'stylus'
+    svg.dispatchEvent(createPointer('pointerdown', 15, 15, { pointerId: 2 }))
+    window.dispatchEvent(createPointer('pointermove', 35, 35, { pointerId: 2 }))
+    window.dispatchEvent(createPointer('pointerup', 35, 35, { pointerId: 2 }))
+    expect(svg.children.length).toBe(1)
+    expect(committed).toHaveBeenCalledTimes(1)
+
+    drauu.unmount()
+  })
+
+  it('cleanly cancels mid-stroke state when clear() is called during eraseLine', () => {
+    const committed = vi.fn()
+    const drauu = createDrauu({
+      el: svg,
+      coordinateTransform: false,
+    })
+    drauu.on('committed', committed)
+
+    const line = createMockLine(50)
+    drauu._appendNode(line)
+
+    drauu.mode = 'eraseLine'
+    svg.dispatchEvent(createPointer('pointerdown', 50, 0, { pointerId: 1 }))
+    window.dispatchEvent(createPointer('pointermove', 50, 100, { pointerId: 1 }))
+    expect(svg.children.length).toBe(0)
+    expect(drauu.drawing).toBe(true)
+
+    drauu.clear()
+    expect(drauu.drawing).toBe(false)
+    expect(svg.children.length).toBe(0)
+    expect(drauu.canUndo()).toBe(false)
+    expect((drauu.model as EraserModel).pathFragments).toEqual([])
+
+    window.dispatchEvent(createPointer('pointermove', 60, 100, { pointerId: 1 }))
+    window.dispatchEvent(createPointer('pointerup', 60, 100, { pointerId: 1 }))
+    expect(committed).not.toHaveBeenCalled()
+    expect(drauu.canUndo()).toBe(false)
+
+    drauu.unmount()
+  })
+
+  it('aborts active strokes cleanly when switching mode mid-stroke', () => {
+    const committed = vi.fn()
+    const canceled = vi.fn()
+    const drauu = createDrauu({
+      el: svg,
+      coordinateTransform: false,
+      brush: { color: '#000', size: 3, mode: 'stylus' },
+    })
+    drauu.on('committed', committed)
+    drauu.on('canceled', canceled)
+
+    svg.dispatchEvent(createPointer('pointerdown', 10, 10, { pointerId: 1 }))
+    window.dispatchEvent(createPointer('pointermove', 30, 30, { pointerId: 1 }))
+    expect(drauu.drawing).toBe(true)
+    expect(svg.children.length).toBe(1)
+
+    const oldModel = drauu.model
+    drauu.mode = 'line'
+
+    expect(drauu.drawing).toBe(false)
+    expect(oldModel.el).toBeNull()
+    expect(svg.children.length).toBe(0)
+    expect(canceled).toHaveBeenCalledTimes(1)
+
+    // Leftover move/up events from interrupted stroke must be ignored
+    window.dispatchEvent(createPointer('pointermove', 50, 50, { pointerId: 1 }))
+    window.dispatchEvent(createPointer('pointerup', 50, 50, { pointerId: 1 }))
+    expect(committed).not.toHaveBeenCalled()
+    expect(svg.children.length).toBe(0)
+
+    // New stroke in new mode works cleanly
+    drauu.mode = 'stylus'
+    svg.dispatchEvent(createPointer('pointerdown', 10, 10, { pointerId: 2 }))
+    window.dispatchEvent(createPointer('pointermove', 30, 30, { pointerId: 2 }))
+    window.dispatchEvent(createPointer('pointerup', 30, 30, { pointerId: 2 }))
+    expect(svg.children.length).toBe(1)
+    expect(committed).toHaveBeenCalledTimes(1)
+
+    drauu.unmount()
+  })
+
+  it('restores partially erased elements when switching mode or calling cancel() mid-erase', () => {
+    const canceled = vi.fn()
+    const drauu = createDrauu({
+      el: svg,
+      coordinateTransform: false,
+    })
+    drauu.on('canceled', canceled)
+
+    const line = createMockLine(50)
+    drauu._appendNode(line)
+
+    drauu.mode = 'eraseLine'
+    svg.dispatchEvent(createPointer('pointerdown', 50, 0))
+    window.dispatchEvent(createPointer('pointermove', 50, 100))
+    expect(svg.children.length).toBe(0)
+
+    // Direct cancel() restores the node and refreshes eraser fragments
+    drauu.cancel()
+    expect(drauu.drawing).toBe(false)
+    expect(svg.children.length).toBe(1)
+    expect(canceled).toHaveBeenCalledTimes(1)
+    expect((drauu.model as EraserModel).pathFragments.length).toBeGreaterThan(0)
+
+    // Can still erase again, then switch mode mid-erase to abort
+    svg.dispatchEvent(createPointer('pointerdown', 50, 0))
+    window.dispatchEvent(createPointer('pointermove', 50, 100))
+    expect(svg.children.length).toBe(0)
+
+    drauu.mode = 'stylus'
+    expect(drauu.drawing).toBe(false)
+    expect(svg.children.length).toBe(1)
+    expect(canceled).toHaveBeenCalledTimes(2)
+
+    drauu.unmount()
+  })
+
+  it('cancels draw stroke cleanly when path.getTotalLength() throws on pointerup', () => {
+    const committed = vi.fn()
+    const canceled = vi.fn()
+    const drauu = createDrauu({
+      el: svg,
+      coordinateTransform: false,
+      brush: { color: '#000', size: 3, mode: 'draw' },
+    })
+    drauu.on('committed', committed)
+    drauu.on('canceled', canceled)
+
+    svg.dispatchEvent(createPointer('pointerdown', 10, 10))
+    window.dispatchEvent(createPointer('pointermove', 30, 30))
+
+    const path = drauu.model.el!
+    Object.defineProperty(path, 'getTotalLength', {
+      value: () => {
+        throw new Error('This element is non-rendered element.')
+      },
+    })
+
+    expect(() => {
+      window.dispatchEvent(createPointer('pointerup', 30, 30))
+    }).not.toThrow()
+
+    expect(drauu.drawing).toBe(false)
+    expect(svg.children.length).toBe(0)
+    expect(committed).not.toHaveBeenCalled()
+    expect(canceled).toHaveBeenCalledTimes(1)
+
+    drauu.unmount()
+  })
+
+  it('does not trigger model redraw on keyboard modifiers when not drawing', () => {
+    const changed = vi.fn()
+    const drauu = createDrauu({
+      el: svg,
+      coordinateTransform: false,
+      brush: { color: '#000', size: 3, mode: 'stylus' },
+    })
+
+    svg.dispatchEvent(createPointer('pointerdown', 10, 10))
+    window.dispatchEvent(createPointer('pointermove', 30, 30))
+    window.dispatchEvent(createPointer('pointerup', 30, 30))
+
+    drauu.on('changed', changed)
+    window.dispatchEvent(new KeyboardEvent('keydown', { shiftKey: true }))
+
+    expect(drauu.model.el).toBeNull()
+    expect(changed).not.toHaveBeenCalled()
+
+    drauu.unmount()
+  })
+
+  it('tracks pointerId 0 properly during active strokes', () => {
+    const drauu = createDrauu({
+      el: svg,
+      coordinateTransform: false,
+      brush: { color: '#000', size: 3, mode: 'stylus' },
+    })
+
+    svg.dispatchEvent(createPointer('pointerdown', 10, 10, { pointerId: 0 }))
+    // Different pointer should not end the stroke started by pointerId 0
+    window.dispatchEvent(createPointer('pointerup', 20, 20, { pointerId: 1 }))
+    expect(drauu.drawing).toBe(true)
+
+    window.dispatchEvent(createPointer('pointerup', 30, 30, { pointerId: 0 }))
+    expect(drauu.drawing).toBe(false)
+
+    drauu.unmount()
+  })
+
+  it('supports DrawModel arrowEnd end-to-end with undo, redo, and eraser', () => {
+    const drauu = createDrauu({
+      el: svg,
+      coordinateTransform: false,
+      brush: {
+        color: '#00aa00',
+        size: 4,
+        mode: 'draw',
+        arrowEnd: true,
+      },
+    })
+
+    svg.dispatchEvent(createPointer('pointerdown', 0, 50))
+    window.dispatchEvent(createPointer('pointermove', 100, 50))
+    const path = drauu.model.el!
+    mockHorizontalLineGeometry(path, 50, 100)
+    window.dispatchEvent(createPointer('pointerup', 100, 50))
+
+    expect(svg.children.length).toBe(1)
+    const group = svg.children[0]
+    expect(group.tagName.toLowerCase()).toBe('g')
+    const marker = group.querySelector('defs > marker')
+    const strokePath = Array.from(group.children).find(el => el.tagName.toLowerCase() === 'path')
+    expect(marker).not.toBeNull()
+    expect(strokePath?.getAttribute('marker-end')).toBe(`url(#${marker?.getAttribute('id')})`)
+    expect(strokePath?.children.length).toBe(0)
+
+    // Erase the grouped arrow stroke cleanly
+    drauu.mode = 'eraseLine'
+    svg.dispatchEvent(createPointer('pointerdown', 50, 0))
+    window.dispatchEvent(createPointer('pointermove', 50, 100))
+    window.dispatchEvent(createPointer('pointerup', 50, 100))
+    expect(svg.children.length).toBe(0)
+
+    expect(drauu.undo()).toBe(true)
+    expect(svg.children.length).toBe(1)
+    expect(svg.children[0]).toBe(group)
+
+    drauu.unmount()
+  })
+
+  it('keeps EraserModel pathFragments in sync across undo(), redo(), and load() without toggling modes', () => {
+    const drauu = createDrauu({
+      el: svg,
+      coordinateTransform: false,
+      brush: { color: '#000', size: 3, mode: 'stylus' },
+    })
+
+    // Draw stroke 1 via normal stylus flow, then mock its geometry for eraser
+    svg.dispatchEvent(createPointer('pointerdown', 0, 50))
+    window.dispatchEvent(createPointer('pointermove', 100, 50))
+    window.dispatchEvent(createPointer('pointerup', 100, 50))
+    const stroke1 = svg.children[0] as SVGElement
+    mockHorizontalLineGeometry(stroke1, 50, 100)
+
+    // Switch to eraseLine, erase stroke1, undo (staying in eraseLine), then erase again immediately
+    drauu.mode = 'eraseLine'
+    svg.dispatchEvent(createPointer('pointerdown', 50, 0))
+    window.dispatchEvent(createPointer('pointermove', 50, 100))
+    window.dispatchEvent(createPointer('pointerup', 50, 100))
+    expect(svg.children.length).toBe(0)
+
+    expect(drauu.undo()).toBe(true)
+    expect(svg.children.length).toBe(1)
+
+    // Erase restored stroke WITHOUT toggling modes
+    svg.dispatchEvent(createPointer('pointerdown', 50, 0))
+    window.dispatchEvent(createPointer('pointermove', 50, 100))
+    window.dispatchEvent(createPointer('pointerup', 50, 100))
+    expect(svg.children.length).toBe(0)
+
+    // Undo twice to remove stroke1, then redo it while still in eraseLine mode
+    expect(drauu.undo()).toBe(true)
+    expect(drauu.undo()).toBe(true)
+    expect(svg.children.length).toBe(0)
+    expect(drauu.redo()).toBe(true)
+    expect(svg.children.length).toBe(1)
+
+    // Erase redone stroke WITHOUT toggling modes
+    svg.dispatchEvent(createPointer('pointerdown', 50, 0))
+    window.dispatchEvent(createPointer('pointermove', 50, 100))
+    window.dispatchEvent(createPointer('pointerup', 50, 100))
+    expect(svg.children.length).toBe(0)
+
+    drauu.unmount()
+  })
+
+  it('does not commit no-op operations or wipe the redo stack when dragging eraser across empty space', () => {
+    const committed = vi.fn()
+    const drauu = createDrauu({
+      el: svg,
+      coordinateTransform: false,
+      brush: { color: '#000', size: 3, mode: 'stylus' },
+    })
+
+    // Draw two strokes, undo the second so redo stack is non-empty
+    svg.dispatchEvent(createPointer('pointerdown', 0, 10))
+    window.dispatchEvent(createPointer('pointermove', 20, 10))
+    window.dispatchEvent(createPointer('pointerup', 20, 10))
+
+    svg.dispatchEvent(createPointer('pointerdown', 0, 80))
+    window.dispatchEvent(createPointer('pointermove', 20, 80))
+    window.dispatchEvent(createPointer('pointerup', 20, 80))
+
+    expect(drauu.undo()).toBe(true)
+    expect(drauu.canUndo()).toBe(true)
+    expect(drauu.canRedo()).toBe(true)
+
+    drauu.on('committed', committed)
+    drauu.mode = 'eraseLine'
+
+    // Drag eraser across empty space
+    svg.dispatchEvent(createPointer('pointerdown', 200, 200))
+    window.dispatchEvent(createPointer('pointermove', 250, 250))
+    window.dispatchEvent(createPointer('pointerup', 250, 250))
+
+    expect(committed).not.toHaveBeenCalled()
+    expect(drauu.canRedo()).toBe(true)
+    expect(drauu.redo()).toBe(true)
+    expect(svg.children.length).toBe(2)
+
+    drauu.unmount()
+  })
+
+  it('does not duplicate erased elements when a single eraser move intersects the same element multiple times', () => {
+    const drauu = createDrauu({
+      el: svg,
+      coordinateTransform: false,
+    })
+
+    // V-shaped path that crosses y = 50 twice (once going down, once going up)
+    const path = document.createElementNS('http://www.w3.org/2000/svg', 'path')
+    Object.defineProperty(path, 'getTotalLength', {
+      value: () => 200,
+    })
+    Object.defineProperty(path, 'getPointAtLength', {
+      value: (dist: number) => dist <= 100
+        ? { x: 20, y: dist }
+        : { x: 80, y: 200 - dist },
+    })
+    drauu._appendNode(path)
+
+    const removeSpy = vi.spyOn(drauu, '_removeNode')
+    const restoreSpy = vi.spyOn(drauu, '_restoreNode')
+
+    drauu.mode = 'eraseLine'
+    svg.dispatchEvent(createPointer('pointerdown', 0, 50))
+    window.dispatchEvent(createPointer('pointermove', 100, 50))
+    window.dispatchEvent(createPointer('pointerup', 100, 50))
+
+    expect(svg.children.length).toBe(0)
+    expect(removeSpy).toHaveBeenCalledTimes(1)
+
+    expect(drauu.undo()).toBe(true)
+    expect(svg.children.length).toBe(1)
+    expect(restoreSpy).toHaveBeenCalledTimes(1)
+
+    drauu.unmount()
+  })
+
+  it('guards getTotalLength() failures in EraserModel without skipping valid siblings', () => {
+    const drauu = createDrauu({
+      el: svg,
+      coordinateTransform: false,
+    })
+
+    const broken = document.createElementNS('http://www.w3.org/2000/svg', 'path')
+    Object.defineProperty(broken, 'getTotalLength', {
+      value: () => {
+        throw new Error('This element is non-rendered element.')
+      },
+    })
+    const valid = createMockLine(50)
+
+    drauu._appendNode(broken)
+    drauu._appendNode(valid)
+
+    expect(() => {
+      drauu.mode = 'eraseLine'
+    }).not.toThrow()
+
+    svg.dispatchEvent(createPointer('pointerdown', 50, 0))
+    window.dispatchEvent(createPointer('pointermove', 50, 100))
+    window.dispatchEvent(createPointer('pointerup', 50, 100))
+
+    expect(svg.children.length).toBe(1)
+    expect(svg.children[0]).toBe(broken)
+
+    drauu.unmount()
+  })
+
+  it('registers loaded SVG elements with data-drauu_index so erase and undo preserve DOM order', () => {
+    const drauu = createDrauu({
+      el: svg,
+      coordinateTransform: false,
+    })
+
+    drauu.load('<line id="first" data-drauu_index="9" x1="0" y1="30" x2="100" y2="30" /><line id="second" x1="0" y1="80" x2="100" y2="80" />')
+
+    expect(svg.children.length).toBe(2)
+    const first = svg.children[0] as SVGElement
+    const second = svg.children[1] as SVGElement
+    expect(first.dataset.drauu_index).toBe('0')
+    expect(second.dataset.drauu_index).toBe('1')
+
+    mockHorizontalLineGeometry(first, 30, 100)
+    mockHorizontalLineGeometry(second, 80, 100)
+
+    drauu.mode = 'eraseLine'
+    // Erase only the first loaded element
+    svg.dispatchEvent(createPointer('pointerdown', 50, 0))
+    window.dispatchEvent(createPointer('pointermove', 50, 50))
+    window.dispatchEvent(createPointer('pointerup', 50, 50))
+
+    expect(svg.children.length).toBe(1)
+    expect(svg.children[0].id).toBe('second')
+
+    // Undo restores the first element in its original position before second
+    expect(drauu.undo()).toBe(true)
+    expect(svg.children.length).toBe(2)
+    expect(svg.children[0].id).toBe('first')
+    expect(svg.children[1].id).toBe('second')
+
+    // Redo removes it cleanly again
+    expect(drauu.redo()).toBe(true)
+    expect(svg.children.length).toBe(1)
+    expect(svg.children[0].id).toBe('second')
+
+    drauu.unmount()
+  })
+
+  it('refreshes eraser fragments when load() is called while eraseLine mode is active', () => {
+    const drauu = createDrauu({
+      el: svg,
+      coordinateTransform: false,
+      brush: { color: '#000', size: 3, mode: 'eraseLine' },
+    })
+
+    const proto = Object.getPrototypeOf(document.createElementNS('http://www.w3.org/2000/svg', 'line')) as SVGElement
+    const origGetTotalLength = Object.getOwnPropertyDescriptor(proto, 'getTotalLength')
+    const origGetPointAtLength = Object.getOwnPropertyDescriptor(proto, 'getPointAtLength')
+    try {
+      mockHorizontalLineGeometry(proto, 50, 100)
+
+      drauu.load('<line id="loaded-live" x1="0" y1="50" x2="100" y2="50" />')
+      expect(svg.children.length).toBe(1)
+
+      svg.dispatchEvent(createPointer('pointerdown', 50, 0))
+      window.dispatchEvent(createPointer('pointermove', 50, 100))
+      window.dispatchEvent(createPointer('pointerup', 50, 100))
+      expect(svg.children.length).toBe(0)
+
+      expect(drauu.undo()).toBe(true)
+      expect(svg.children.length).toBe(1)
+      expect(svg.children[0].id).toBe('loaded-live')
+    }
+    finally {
+      if (origGetTotalLength)
+        Object.defineProperty(proto, 'getTotalLength', origGetTotalLength)
+      else
+        Reflect.deleteProperty(proto, 'getTotalLength')
+      if (origGetPointAtLength)
+        Object.defineProperty(proto, 'getPointAtLength', origGetPointAtLength)
+      else
+        Reflect.deleteProperty(proto, 'getPointAtLength')
+    }
 
     drauu.unmount()
   })
