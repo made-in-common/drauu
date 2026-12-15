@@ -11,10 +11,18 @@ function createMockSvg(): SVGSVGElement {
   const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
   svg.id = 'canvas'
   Object.defineProperty(svg, 'createSVGPoint', {
+    value: () => {
+      const point = {
+        x: 0,
+        y: 0,
+        matrixTransform: () => ({ x: point.x, y: point.y }),
+      }
+      return point
+    },
+  })
+  Object.defineProperty(svg, 'getScreenCTM', {
     value: () => ({
-      x: 0,
-      y: 0,
-      matrixTransform: () => ({ x: 0, y: 0 }),
+      inverse: () => undefined,
     }),
   })
   Object.defineProperty(svg, 'getBoundingClientRect', {
@@ -181,5 +189,48 @@ describe('drauu core', () => {
     expect(svg.children.length).toBe(0)
 
     drauu.unmount()
+  })
+
+  it('normalizes non-pen pressure to 0.5 while preserving pen pressure', () => {
+    for (const coordinateTransform of [false, true]) {
+      const drauu = createDrauu({
+        el: svg,
+        coordinateTransform,
+      })
+
+      expect(drauu.model.getMousePosition(createPointer('pointerdown', 10, 20, { pointerType: 'mouse', pressure: 0.9 })).pressure).toBe(0.5)
+      expect(drauu.model.getMousePosition(createPointer('pointerdown', 10, 20, { pointerType: 'touch', pressure: 1 })).pressure).toBe(0.5)
+      expect(drauu.model.getMousePosition(createPointer('pointerdown', 10, 20, { pointerType: 'touch', pressure: 0 })).pressure).toBe(0.5)
+      expect(drauu.model.getMousePosition(createPointer('pointerdown', 10, 20, { pointerType: 'pen', pressure: 0.25 })).pressure).toBe(0.25)
+
+      drauu.unmount()
+    }
+
+    const drawStroke = (pointerType: string, pressure: number): string => {
+      svg.innerHTML = ''
+      const drauu = createDrauu({
+        el: svg,
+        coordinateTransform: false,
+        brush: { color: '#000', size: 6, mode: 'stylus' },
+      })
+
+      svg.dispatchEvent(createPointer('pointerdown', 10, 10, { pointerType, pressure }))
+      window.dispatchEvent(createPointer('pointermove', 30, 25, { pointerType, pressure }))
+      window.dispatchEvent(createPointer('pointermove', 60, 40, { pointerType, pressure }))
+      window.dispatchEvent(createPointer('pointerup', 60, 40, { pointerType, pressure }))
+
+      const d = svg.querySelector('path')?.getAttribute('d') ?? ''
+      drauu.unmount()
+      return d
+    }
+
+    const mouseStroke = drawStroke('mouse', 0.5)
+    const touchStroke = drawStroke('touch', 1)
+    const lightPenStroke = drawStroke('pen', 0.2)
+    const heavyPenStroke = drawStroke('pen', 0.9)
+
+    expect(mouseStroke).not.toBe('')
+    expect(touchStroke).toBe(mouseStroke)
+    expect(lightPenStroke).not.toBe(heavyPenStroke)
   })
 })
