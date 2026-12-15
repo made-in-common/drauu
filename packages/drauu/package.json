@@ -14,12 +14,11 @@
     "url": "https://github.com/made-in-common/drauu/issues"
   },
   "keywords": [],
+  "sideEffects": false,
   "exports": {
     ".": "./dist/index.mjs",
     "./package.json": "./package.json"
   },
-  "main": "./dist/index.mjs",
-  "module": "./dist/index.mjs",
   "types": "./dist/index.d.mts",
   "files": [
     "dist"
@@ -27,7 +26,7 @@
   "scripts": {
     "dev": "tsdown --watch",
     "build": "tsdown",
-    "prepublishOnly": "nr build"
+    "prepack": "nr build"
   },
   "dependencies": {
     "@drauu/core": "workspace:*"

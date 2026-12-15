@@ -1,20 +1,21 @@
 {
   "compilerOptions": {
-    "incremental": false,
-    "target": "es2016",
-    "lib": ["DOM", "ESNext"],
-    "baseUrl": ".",
+    "target": "ESNext",
+    "lib": ["DOM", "DOM.Iterable", "ESNext"],
     "module": "ESNext",
-    "moduleResolution": "node",
+    "moduleResolution": "bundler",
     "paths": {
+      "@drauu/core": ["./packages/core/src/index.ts"],
       "drauu": ["./packages/core/src/index.ts"]
     },
     "resolveJsonModule": true,
     "strict": true,
     "strictNullChecks": true,
     "noUnusedLocals": true,
+    "noEmit": true,
     "esModuleInterop": true,
     "forceConsistentCasingInFileNames": true,
+    "isolatedModules": true,
     "skipLibCheck": true
   },
   "exclude": ["**/dist", "node_modules"]
