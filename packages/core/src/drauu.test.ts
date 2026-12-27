@@ -183,6 +183,25 @@ describe('drauu core', () => {
     drauu.unmount()
   })
 
+  it.each(['pointerup', 'pointercancel'])('ends the original stroke on %s after acceptsInputTypes changes', (type) => {
+    const drauu = createDrauu({ el: svg, coordinateTransform: false })
+    const onEnd = vi.fn()
+    drauu.on('end', onEnd)
+
+    svg.dispatchEvent(createPointer('pointerdown', 10, 10))
+    drauu.options.acceptsInputTypes = ['pen']
+
+    window.dispatchEvent(createPointer(type, 20, 20, { pointerId: 2, pointerType: 'pen' }))
+    expect(drauu.drawing).toBe(true)
+    expect(onEnd).not.toHaveBeenCalled()
+
+    window.dispatchEvent(createPointer(type, 30, 30))
+    expect(drauu.drawing).toBe(false)
+    expect(onEnd).toHaveBeenCalledTimes(1)
+
+    drauu.unmount()
+  })
+
   it('erases intersecting SVG geometry elements and supports undo/redo', () => {
     const drauu = createDrauu({
       el: svg,
