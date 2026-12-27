@@ -201,7 +201,7 @@ export class Drauu {
   }
 
   private eventEnd(event: PointerEvent): void {
-    if (!this.acceptsInput(event) || !this.drawing)
+    if (!this.drawing || event.pointerId !== this._originalPointerId)
       return
     const result = this.model._eventUp(event)
     if (!result) {
